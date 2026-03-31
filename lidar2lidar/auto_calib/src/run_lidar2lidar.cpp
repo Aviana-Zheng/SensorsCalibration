@@ -1,6 +1,8 @@
 #include <chrono> // NOLINT
 #include <iostream>
 #include <pcl/common/transforms.h>
+#include <pcl/filters/filter.h>
+#include <pcl/filters/crop_box.h>
 #include <thread> // NOLINT
 #include <time.h>
 
@@ -41,7 +43,23 @@ void LoadPointCloud(
       std::cout << "[ERROR] cannot open pcd_file: " << point_cloud_path << "\n";
       exit(1);
     }
-    lidar_points.insert(std::make_pair(device_id, *cloud));
+
+    std::vector<int> mapping;
+    pcl::removeNaNFromPointCloud(*cloud, *cloud, mapping);
+
+    pcl::PointCloud<pcl::PointXYZI>::Ptr cloud_no_ceiling(new pcl::PointCloud<pcl::PointXYZI>);
+    if(device_id != 0) {
+      pcl::CropBox<pcl::PointXYZI> cropBoxFilter;
+      cropBoxFilter.setMin(Eigen::Vector4f(-30.0, -30.0, -10.0, 1.0));
+      cropBoxFilter.setMax(Eigen::Vector4f(30.0, 30.0, 1.0, 1.0));
+      cropBoxFilter.setNegative(false);     
+      cropBoxFilter.setInputCloud(cloud);
+      cropBoxFilter.filter(*cloud_no_ceiling);
+
+      lidar_points.insert(std::make_pair(device_id, *cloud_no_ceiling));
+    } else {
+      lidar_points.insert(std::make_pair(device_id, *cloud));
+    }
   }
 }
 
@@ -72,6 +90,51 @@ void LoadCalibFile(const std::string &filename,
   }
 }
 
+void saveResult(const int &slave_id, const Eigen::Matrix4d &calibration_matrix) {
+  std::string file_name =
+      "lidar2lidar_extrinsic_" + std::to_string(slave_id) + ".txt";
+  std::ofstream fCalib(file_name);
+  if (!fCalib.is_open()) {
+    std::cerr << "open file " << file_name << " failed." << std::endl;
+    return;
+  }
+  fCalib << "Extrinsic:\n" << std::endl;
+  fCalib << "R:\n"
+         << calibration_matrix(0, 0) << " " << calibration_matrix(0, 1) << " "
+         << calibration_matrix(0, 2) << "\n"
+         << calibration_matrix(1, 0) << " " << calibration_matrix(1, 1) << " "
+         << calibration_matrix(1, 2) << "\n"
+         << calibration_matrix(2, 0) << " " << calibration_matrix(2, 1) << " "
+         << calibration_matrix(2, 2) << "\n" << std::endl;
+  
+  Eigen::Quaterniond transform_q(calibration_matrix.block<3, 3>(0, 0));
+  transform_q.normalized();
+  fCalib << "q: w x y z\n"
+         << transform_q.w() << " " << transform_q.x() << " " 
+         << transform_q.y() << " " << transform_q.z() << "\n"
+         << std::endl;
+  
+  fCalib << "t: x y z\n " 
+         << calibration_matrix(0, 3) << " " << calibration_matrix(1, 3) 
+         << " " << calibration_matrix(2, 3) << "\n" << std::endl;
+
+  fCalib << "************* json format *************" << std::endl;
+  fCalib << "Extrinsic:" << std::endl;
+  fCalib << "[" << calibration_matrix(0, 0) << "," << calibration_matrix(0, 1)
+         << "," << calibration_matrix(0, 2) << "," << calibration_matrix(0, 3)
+         << "],"
+         << "[" << calibration_matrix(1, 0) << "," << calibration_matrix(1, 1)
+         << "," << calibration_matrix(1, 2) << "," << calibration_matrix(1, 3)
+         << "],"
+         << "[" << calibration_matrix(2, 0) << "," << calibration_matrix(2, 1)
+         << "," << calibration_matrix(2, 2) << "," << calibration_matrix(2, 3)
+         << "],"
+         << "[" << calibration_matrix(3, 0) << "," << calibration_matrix(3, 1)
+         << "," << calibration_matrix(3, 2) << "," << calibration_matrix(3, 3)
+         << "]" << std::endl;
+  fCalib.close();
+}
+
 int main(int argc, char *argv[]) {
   if (argc != 3) {
     std::cout << "Usage: ./run_lidar2lidar <lidar_file> <calib_file>"
@@ -99,9 +162,12 @@ int main(int argc, char *argv[]) {
             << "s" << std::endl;
   std::map<int32_t, Eigen::Matrix4d> refined_extrinsics =
       calibrator.GetFinalTransformation();
+  
   // stitching
   pcl::PointCloud<pcl::PointXYZRGB>::Ptr all_cloud(
       new pcl::PointCloud<pcl::PointXYZRGB>);
+  pcl::PointCloud<pcl::PointXYZI>::Ptr mid_intensity(
+      new pcl::PointCloud<pcl::PointXYZI>);
   auto master_iter = lidar_points.find(0);
   pcl::PointCloud<pcl::PointXYZI> master_pc = master_iter->second;
   for (auto src : master_pc.points) {
@@ -135,11 +201,16 @@ int main(int argc, char *argv[]) {
       point.g = color_map[slave_id % 7][1];
       point.b = color_map[slave_id % 7][2];
       all_cloud->push_back(point);
+      mid_intensity->push_back(src);
     }
+
+    saveResult(slave_id, transform);
   }
   all_cloud->height = 1;
   all_cloud->width = all_cloud->points.size();
   std::string path = "stitching.pcd";
   pcl::io::savePCDFileBinary(path, *all_cloud);
+  std::string path_intensity = "mid_trans.pcd";
+  pcl::io::savePCDFileBinary(path_intensity, *mid_intensity);
   return 0;
 }

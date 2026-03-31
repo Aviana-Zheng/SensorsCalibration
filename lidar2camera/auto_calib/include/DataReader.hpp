@@ -9,7 +9,8 @@
 
 #include "logging.hpp"
 #include "time.h"
-#include <Eigen/Core>
+#include <eigen3/Eigen/Core>
+#include <eigen3/Eigen/Dense>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -45,6 +46,8 @@ void LoadExtrinsic(const std::string &filename, Eigen::Matrix4d &extrinsic) {
         data[3][2].asDouble(), data[3][3].asDouble();
   }
   in.close();
+  Eigen::Quaterniond temp_q(extrinsic.block<3, 3>(0, 0));
+  std::cout << "q : w x y z " << temp_q.w() << " " << temp_q.x() << " " << temp_q.y() << " " << temp_q.z() << " " << std::endl;
   return;
 }
 

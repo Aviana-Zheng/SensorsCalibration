@@ -26,11 +26,11 @@ private:
   pcl::PointCloud<pcl::PointXYZI> original_pcd_;
 
   // bbox:feature extraction range
-  double x_min_threshold_ = 0;
-  double x_max_threshold_ = 100;
-  double y_min_threshold_ = -20;
-  double y_max_threshold_ = 20;
-  double intensity_threshold = 80; // Lane extraction threshold
+  double x_min_threshold_ = -40;
+  double x_max_threshold_ = 40;
+  double y_min_threshold_ = -40;
+  double y_max_threshold_ = 40;
+  double intensity_threshold = 50; // Lane extraction threshold
 
 public:
   LidarFeature(const std::string &cloud_path, const Eigen::Matrix3d &intrinsic,

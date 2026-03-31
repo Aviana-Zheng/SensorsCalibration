@@ -21,13 +21,35 @@
 #include "utils/Ransac_fitline.h"
 #include "utils/common.h"
 
-class NovAtelEnuDatas {
+std::vector<double> quaternion2rpy(const double qx, const double qy, const double qz, const double qw)
+{
+  double sinr_cosp = 2.0 * (qw * qx + qy * qz);
+  double cosr_cosp = 1.0 - 2.0 * (qx * qx + qy * qy);
+  double roll = atan2(sinr_cosp, cosr_cosp);
+
+  double sinp = 2.0 * (qw * qy - qz * qx);
+  double pitch;
+  if (fabs(sinp) >= 1)
+    pitch = copysign(M_PI / 2, sinp);
+  else
+    pitch = asin(sinp);
+
+  double siny_cosp = 2.0 * (qw * qz + qx * qy);
+  double cosy_cosp = 1.0 - 2.0 * (qy * qy + qz * qz);
+  double yaw = atan2(siny_cosp, cosy_cosp);
+
+  return std::vector<double>{roll, pitch, yaw};
+}
+
+class NovAtelEnuDatas
+{
 public:
   NovAtelEnuDatas(){};
 
   bool add_element(int64_t t, double x, double y, double z, double ve,
                    double vn, double vu, double roll, double pitch,
-                   double yaw) {
+                   double yaw)
+  {
     timestamp_data_.push_back(t);
     x_data_.push_back(x);
     y_data_.push_back(y);
@@ -41,7 +63,8 @@ public:
     return true;
   }
 
-  void Clear() {
+  void Clear()
+  {
     timestamp_data_.clear();
     x_data_.clear();
     y_data_.clear();
@@ -70,31 +93,39 @@ public:
 };
 
 bool LoadEnuCSVDatas(const std::string rawdata,
-                     NovAtelEnuDatas &novatel_enu_datas) {
+                     NovAtelEnuDatas &novatel_enu_datas)
+{
   std::ifstream ifs(rawdata);
   std::string line1;
   int cnt = 0;
-  if (!ifs) {
+  if (!ifs)
+  {
     std::cerr << "can not find the file"
               << "\n";
     return false;
-  } else {
+  }
+  else
+  {
     novatel_enu_datas.Clear();
-    while (getline(ifs, line1)) {
+    while (getline(ifs, line1))
+    {
       std::stringstream ss(line1);
       std::vector<std::string> elements;
       std::string elem;
-      while (getline(ss, elem, ',')) {
+      while (getline(ss, elem, ','))
+      {
         elements.emplace_back(elem);
       }
-      if (elements.size() != 10) {
+      if (elements.size() != 10)
+      {
         std::cerr << "LINE " << cnt
                   << ": num of line elements error!: " << elements.size()
                   << " skip this line\n";
         continue;
       }
       // skip the first line
-      if (elements[0] == "gps_time") {
+      if (elements[0] == "gps_time")
+      {
         continue;
       }
 
@@ -110,26 +141,79 @@ bool LoadEnuCSVDatas(const std::string rawdata,
   return true;
 }
 
-bool ImuHeading::Calibrate(int method_id) {
-  if (method_id != 1 && method_id != 2) {
+bool loadLocationTxtDatas(const std::string data_path, NovAtelEnuDatas &novatel_enu_datas)
+{
+  std::ifstream f;
+  f.open(data_path, std::ios::in);
+  std::string line;
+  int cnt = 0;
+  if (!f.is_open())
+  {
+    std::cerr << "can't find the file" << data_path << std::endl;
+    return false;
+  }
+  else
+  {
+    novatel_enu_datas.Clear();
+    while (getline(f, line))
+    {
+      std::stringstream ss(line);
+      std::vector<std::string> elements;
+      std::string elem;
+      while (getline(ss, elem, ' '))
+      {
+        elements.push_back(elem);
+      }
+      if (elements.size() != 8)
+      {
+        std::cerr << "LINE " << cnt
+                  << ": num of line elements error!: " << elements.size()
+                  << " skip this line\n";
+        continue;
+      }
+
+      // quateriond to rpy
+      std::vector<double> rpy = quaternion2rpy(std::stod(elements[4]), std::stod(elements[5]),
+                                               std::stod(elements[6]), std::stod(elements[7]));
+      novatel_enu_datas.add_element(
+          cnt, std::stod(elements[1]), std::stod(elements[2]),
+          std::stod(elements[3]), 0.0,
+          0.0, 0.0,
+          rpy[0], rpy[1],
+          rpy[2]);
+      cnt++;
+    }
+    f.close();
+  }
+  return true;
+}
+
+bool ImuHeading::Calibrate(int method_id)
+{
+  if (method_id != 1 && method_id != 2)
+  {
     std::cerr << "invalid imu heading method_id." << std::endl;
     return false;
   }
   method_id_ = method_id;
-  if (method_id_ == 1) {
+  if (method_id_ == 1)
+  {
     return this->StraightHeading();
   }
-  if (method_id_ == 2) {
+  if (method_id_ == 2)
+  {
     return this->FreeHeading();
   }
 
   return true;
 }
 
-bool ImuHeading::StraightHeading() {
+bool ImuHeading::StraightHeading()
+{
   /* get file data */
   NovAtelEnuDatas csv_datas;
-  if (!LoadEnuCSVDatas(input_csv_path_, csv_datas)) {
+  if (!loadLocationTxtDatas(input_csv_path_, csv_datas))
+  {
     std::cerr << "Load NovAtel ENU CSV failed." << std::endl;
     return false;
   }
@@ -143,9 +227,9 @@ bool ImuHeading::StraightHeading() {
                                 inliner_idx);
   double yaw_offset_rad = yaw_offset_degree / 180.0 * M_PI;
 
-  double v_componet;
-  SpeedEvaluate(inliner_idx, csv_datas.yaw_data_, csv_datas.ve_data_,
-                csv_datas.vn_data_, yaw_offset_rad, v_componet);
+  // double v_componet;
+  // SpeedEvaluate(inliner_idx, csv_datas.yaw_data_, csv_datas.ve_data_,
+  //               csv_datas.vn_data_, yaw_offset_rad, v_componet);
 
   // std::cout << "\nPitch Calib:\n";
   // double pitch_offset_degree;
@@ -183,10 +267,12 @@ bool ImuHeading::StraightHeading() {
   return true;
 }
 
-bool ImuHeading::FreeHeading() {
+bool ImuHeading::FreeHeading()
+{
   /* get file data */
   NovAtelEnuDatas csv_datas;
-  if (!LoadEnuCSVDatas(input_csv_path_, csv_datas)) {
+  if (!loadLocationTxtDatas(input_csv_path_, csv_datas))
+  {
     std::cerr << "Load NovAtel ENU CSV failed." << std::endl;
     return false;
   }
@@ -232,7 +318,8 @@ void ImuHeading::StraightCalibrateSingle(
     const std::vector<double> x, const std::vector<double> y,
     const std::vector<double> gnss_heading_vec,
     const double threshold, // max distance between point and line is 15cm
-    double &calib_offset, std::vector<int> &inliner_idx) {
+    double &calib_offset, std::vector<int> &inliner_idx)
+{
   RansacFitLine ransac_fitliner(threshold, 15);
   double a, b, c; // ax + by + c =0
   inliner_idx.clear();
@@ -263,21 +350,25 @@ bool ImuHeading::FreeCalibrateSingle(
     const std::vector<double> x, const std::vector<double> y,
     const std::vector<double> gnss_heading_vec,
     const double threshold, // max distance between point and line is 15cm
-    const LineClusterParam param, double &calib_offset_mean) {
+    const LineClusterParam param, double &calib_offset_mean)
+{
   std::vector<std::vector<int>> lines_idx;
   this->LineCluster(x, y, gnss_heading_vec, param, lines_idx);
-  if (lines_idx.size() <= 0) {
+  if (lines_idx.size() <= 0)
+  {
     std::cerr << "[LineCLuste Failed]:No straight lines." << std::endl;
     return false;
   }
 
   double mean_offset = 0;
   double line_point_sum = 0;
-  for (int i = 0; i < lines_idx.size(); i++) {
+  for (int i = 0; i < lines_idx.size(); i++)
+  {
     std::vector<double> new_x;
     std::vector<double> new_y;
     std::vector<double> new_rpy;
-    for (int j = 0; j < lines_idx[i].size(); j++) {
+    for (int j = 0; j < lines_idx[i].size(); j++)
+    {
       new_x.push_back(x[lines_idx[i][j]]);
       new_y.push_back(y[lines_idx[i][j]]);
       new_rpy.push_back(gnss_heading_vec[lines_idx[i][j]]);
@@ -322,23 +413,29 @@ bool ImuHeading::FreeCalibrateSingle(
 void ImuHeading::LeastSquare(const std::vector<double> x,
                              const std::vector<double> y,
                              const std::vector<int> inliner_idx, double &a,
-                             double &b, double &c) {
+                             double &b, double &c)
+{
   double t1 = 0, t2 = 0, t3 = 0, t4 = 0;
   int inliner_num = inliner_idx.size();
-  if (inliner_num <= 0 || inliner_num > x.size()) {
+  if (inliner_num <= 0 || inliner_num > x.size())
+  {
     std::cerr << "Line Inliner num invalid." << std::endl;
   }
-  for (int i = 0; i < inliner_num; ++i) {
+  for (int i = 0; i < inliner_num; ++i)
+  {
     t1 += x[inliner_idx[i]] * x[inliner_idx[i]];
     t2 += x[inliner_idx[i]];
     t3 += x[inliner_idx[i]] * y[inliner_idx[i]];
     t4 += y[inliner_idx[i]];
   }
-  if (t1 * inliner_num == t2 * t2) {
+  if (t1 * inliner_num == t2 * t2)
+  {
     b = 0;
     a = 1;
     c = -x[0];
-  } else {
+  }
+  else
+  {
     a = -(t3 * static_cast<double>(inliner_num) - t2 * t4) /
         (t1 * static_cast<double>(inliner_num) - t2 * t2);
     b = 1;
@@ -349,9 +446,11 @@ void ImuHeading::LeastSquare(const std::vector<double> x,
 
 void ImuHeading::GetMeasuredMean(const std::vector<double> input_array,
                                  const std::vector<int> inliner_idx,
-                                 double &mean) {
+                                 double &mean)
+{
   mean = 0;
-  for (size_t j = 0; j < inliner_idx.size(); j++) {
+  for (size_t j = 0; j < inliner_idx.size(); j++)
+  {
     mean += input_array[inliner_idx[j]];
   }
   mean /= static_cast<double>(inliner_idx.size());
@@ -360,15 +459,18 @@ void ImuHeading::GetMeasuredMean(const std::vector<double> input_array,
 void ImuHeading::GetRPYOffsetArray(const std::vector<double> x,
                                    const std::vector<double> y,
                                    const std::vector<double> rpy_gnss,
-                                   std::vector<double> &rpy_offset_array) {
+                                   std::vector<double> &rpy_offset_array)
+{
   rpy_offset_array.clear();
   std::vector<int> inliner_idx;
 
   int time_gap = 5;
-  for (int m = 0; m < time_gap * 2 + 1; m++) {
+  for (int m = 0; m < time_gap * 2 + 1; m++)
+  {
     inliner_idx.push_back(m);
   }
-  for (int i = 1000 + time_gap; i < x.size() - time_gap - 1000; i++) {
+  for (int i = 1000 + time_gap; i < x.size() - time_gap - 1000; i++)
+  {
     double x_move = x[i - time_gap] - x[i + time_gap];
     double y_move = y[i - time_gap] - y[i + time_gap];
     double gt_degree = atan((y_move) / (x_move)) / M_PI * 180.0;
@@ -384,16 +486,19 @@ void ImuHeading::GetRPYOffsetArray(const std::vector<double> x,
     this->LeastSquare(x, y, inliner_idx, a, b, c);
     double offset = gt_degree - gnss_degree;
 
-    if (fabs(x_move) + fabs(y_move) > 0.02 && fabs(offset) < 3) {
+    if (fabs(x_move) + fabs(y_move) > 0.02 && fabs(offset) < 3)
+    {
       rpy_offset_array.push_back(offset);
-      if (rpy_offset_array.size() % 100 == 0) {
+      if (rpy_offset_array.size() % 100 == 0)
+      {
         std::cout << i << ": " << offset << "\ty: " << y_move
                   << "\tx: " << x_move << std::endl;
         std::cout << "\t" << gt_degree << "\t" << gnss_degree << std::endl;
       }
     }
 
-    for (int m = 0; m < time_gap * 2 + 1; m++) {
+    for (int m = 0; m < time_gap * 2 + 1; m++)
+    {
       inliner_idx[m] += 1;
     }
   }
@@ -403,7 +508,8 @@ void ImuHeading::LineCluster(const std::vector<double> x,
                              const std::vector<double> y,
                              const std::vector<double> rpy_gnss,
                              const LineClusterParam param,
-                             std::vector<std::vector<int>> &lines_idx) {
+                             std::vector<std::vector<int>> &lines_idx)
+{
   int idx = 0;
   double max_degree_gap = param.max_degree_gap;
   double max_degree_range = param.max_degree_range;
@@ -413,19 +519,22 @@ void ImuHeading::LineCluster(const std::vector<double> x,
   double cur_line_rpy = -100;
   std::vector<int> cur_line_idx;
 
-  while (idx < x.size()) {
+  while (idx < x.size())
+  {
     cur_line_rpy = rpy_gnss[idx] / M_PI * 180.0;
     double next_gnss_degree = cur_line_rpy;
     double gnss_degree = cur_line_rpy;
 
     while (fabs(next_gnss_degree - gnss_degree) < max_degree_gap &&
-           fabs(next_gnss_degree - cur_line_rpy) < max_degree_range) {
+           fabs(next_gnss_degree - cur_line_rpy) < max_degree_range)
+    {
       cur_line_idx.push_back(idx);
       if (++idx >= x.size())
         break;
       if ((x[idx] - x[idx - 1]) * (x[idx] - x[idx - 1]) +
               (y[idx] - y[idx - 1]) * (y[idx] - y[idx - 1]) <
-          min_moving_square) {
+          min_moving_square)
+      {
         break;
       }
       // std::cout << idx << " move: " << sqrt((x[idx] - x[idx - 1]) *
@@ -440,20 +549,23 @@ void ImuHeading::LineCluster(const std::vector<double> x,
     }
 
     // std::cout << "\tline size: " << cur_line_idx.size() << std::endl;
-    if (cur_line_idx.size() >= min_line_point_num) {
+    if (cur_line_idx.size() >= min_line_point_num)
+    {
       lines_idx.push_back(cur_line_idx);
     }
     cur_line_idx.clear();
   }
   std::cout << "\nFind " << lines_idx.size() << " lines: ";
-  for (int num = 0; num < lines_idx.size(); num++) {
+  for (int num = 0; num < lines_idx.size(); num++)
+  {
     std::cout << "\t" << lines_idx[num].size() << "[" << lines_idx[num][0]
               << " " << lines_idx[num][lines_idx[num].size() - 1] << "],";
   }
   std::cout << std::endl;
 }
 
-bool ImuHeading::WriteToCsv() {
+bool ImuHeading::WriteToCsv()
+{
   std::string output_file_path = output_dir_ + "imu_heading.csv";
   // TODO：
   std::ofstream out_file;
@@ -474,14 +586,16 @@ void ImuHeading::SpeedEvaluate(const std::vector<int> &inliner_idx,
                                const std::vector<double> &yaw_data,
                                const std::vector<double> &ve_data,
                                const std::vector<double> &vn_data,
-                               const double &yaw_offset, double &v_componet) {
+                               const double &yaw_offset, double &v_componet)
+{
   double calibrated_v_componet = 0;
   double max_calibrated_v_componet = 0;
   double min_calibrated_v_componet = 900;
   double origin_v_componet = 0;
   double max_origin_v_componet = 0;
   double min_origin_v_componet = 900;
-  for (int i = 0; i < inliner_idx.size(); i++) {
+  for (int i = 0; i < inliner_idx.size(); i++)
+  {
     int idx = inliner_idx[i];
     double measured_yaw = yaw_data[idx];
     double calibrated_yaw = (yaw_data[idx] + yaw_offset);
@@ -513,7 +627,8 @@ void ImuHeading::SpeedEvaluate(const std::vector<int> &inliner_idx,
   std::cout << "  min: " << min_calibrated_v_componet << std::endl;
 }
 
-void ImuHeading::SaveJsonResult(const double &yaw_offset_rad) {
+void ImuHeading::SaveJsonResult(const double &yaw_offset_rad)
+{
   std::vector<std::vector<double>> extrinsic_mat(4, std::vector<double>(4));
   // extrinsic_mat[0][0] = sin(-yaw_offset_rad);
   // extrinsic_mat[0][1] = cos(-yaw_offset_rad);
@@ -586,7 +701,8 @@ void ImuHeading::SaveJsonResult(const double &yaw_offset_rad) {
   output.close();
 }
 
-void ImuHeading::OutputCalibResult(const double &yaw_offset_rad) {
+void ImuHeading::OutputCalibResult(const double &yaw_offset_rad)
+{
   Eigen::Matrix3d rot;
   Eigen::AngleAxisd rollAngle(-yaw_offset_rad + M_PI / 2,
                               Eigen::Vector3d::UnitZ());
@@ -595,5 +711,6 @@ void ImuHeading::OutputCalibResult(const double &yaw_offset_rad) {
   Eigen::Quaterniond q = rollAngle * yawAngle * pitchAngle;
   rot = q.matrix();
   std::cout << "Euler2RotationMatrix result is:" << std::endl;
-  std::cout << "R = " << std::endl << rot << std::endl;
+  std::cout << "R = " << std::endl
+            << rot << std::endl;
 }

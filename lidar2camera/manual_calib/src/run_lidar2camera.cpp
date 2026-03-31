@@ -11,6 +11,7 @@
 #include <pcl/conversions.h>
 #include <pcl/io/pcd_io.h>
 #include <pcl/point_cloud.h>
+#include <pcl/filters/filter.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
 #include <termios.h>
@@ -37,7 +38,7 @@ static Eigen::Matrix4d orign_calibration_matrix_ = Eigen::Matrix4d::Identity();
 static Eigen::Matrix3d intrinsic_matrix_ = Eigen::Matrix3d::Identity();
 static Eigen::Matrix3d orign_intrinsic_matrix_ = Eigen::Matrix3d::Identity();
 std::vector<float> distortions_;
-std::vector<Eigen::Matrix4d, Eigen::aligned_allocator<Eigen::Vector4d>> modification_list_(12);
+std::vector<Eigen::Matrix4d> modification_list_;
 bool display_mode_ = false;
 bool filter_mode_ = false;
 
@@ -58,7 +59,7 @@ void CalibrationInit(Eigen::Matrix4d json_param) {
   init_cali << 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1;
   calibration_matrix_ = json_param;
   orign_calibration_matrix_ = json_param;
-  modification_list_.resize(12);
+  modification_list_.reserve(12);
   for (int32_t i = 0; i < 12; i++) {
     std::vector<int> transform_flag(6, 0);
     transform_flag[i / 2] = (i % 2) ? (-1) : 1;
@@ -83,6 +84,7 @@ void CalibrationInit(Eigen::Matrix4d json_param) {
 void CalibrationScaleChange() {
   Eigen::Matrix4d init_cali;
   init_cali << 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1;
+  modification_list_.reserve(12);
   for (int32_t i = 0; i < 12; i++) {
     std::vector<int> transform_flag(6, 0);
     transform_flag[i / 2] = (i % 2) ? (-1) : 1;
@@ -172,7 +174,7 @@ bool ManualCalibration(int key_input) {
   bool real_hit = false;
   for (int32_t i = 0; i < 12; i++) {
     if (key_input == table[i]) {
-      calibration_matrix_ = calibration_matrix_ * modification_list_[i];
+      calibration_matrix_ = modification_list_[i] * calibration_matrix_;
       real_hit = true;
     }
   }
@@ -220,7 +222,10 @@ int main(int argc, char **argv) {
     PCL_ERROR("Couldn't read file test_pcd.pcd \n");
     return (-1);
   }
+  std::vector<int> mapping;
+  pcl::removeNaNFromPointCloud(*cloud, *cloud, mapping);
   pcl::PointCloud<pcl::PointXYZI> pcd = *cloud;
+  std::cout << "pcd point size: " << pcd.points.size() << std::endl;
   // load intrinsic
   Eigen::Matrix3d K;
   std::vector<double> dist;
@@ -243,13 +248,8 @@ int main(int argc, char **argv) {
 
   cout << "Loading data completed!" << endl;
   CalibrationInit(json_param);
-
-  std::cout << __LINE__ << "\n";
-
   Projector projector;
   projector.loadPointCloud(pcd);
-
-  std::cout << __LINE__ << "\n";
 
   // view
   int width = img.cols;
@@ -387,7 +387,7 @@ int main(int argc, char **argv) {
     }
     for (int i = 0; i < 12; i++) {
       if (pangolin::Pushed(mat_calib_box[i])) {
-        calibration_matrix_ = calibration_matrix_ * modification_list_[i];
+        calibration_matrix_ = modification_list_[i] * calibration_matrix_;
         std::cout << "Changed!\n";
         current_frame = projector.ProjectToRawImage(img, intrinsic_matrix_,
                                                     dist, calibration_matrix_);

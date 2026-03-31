@@ -24,7 +24,7 @@ void Create_ColorBar()
         pColor[ba * 3 + 1] = S[s / 13];
         pColor[ba * 3 + 2] = V[v / 13 / 3];
     }
-    cv::cvtColor(color, color_bar, CV_HSV2BGR);
+    cv::cvtColor(color, color_bar, cv::COLOR_HSV2BGR);
 }
 
 Calibrator::Calibrator(const std::string mask_dir,
@@ -67,6 +67,25 @@ Calibrator::Calibrator(const std::string mask_dir,
     ProcessPointcloud(pc_origin);
 
     Create_ColorBar();
+    
+    for(size_t j=0; j<N_SEG; ++j) {
+        pcl::PointCloud<pcl::PointXYZI>::Ptr vis_pcd(new pcl::PointCloud<pcl::PointXYZI>);
+        for(size_t i=0; i < pc_->points.size(); ++i){
+            if(j == pc_->points[i].segment) {
+                pcl::PointXYZI p;
+                p.x = pc_->points[i].x;
+                p.y = pc_->points[i].y;
+                p.z = pc_->points[i].z;
+                p.intensity = pc_->points[i].intensity;
+                vis_pcd->points.push_back(p);
+            }
+        }
+        vis_pcd->height = 1;
+        vis_pcd->width = vis_pcd->points.size();
+        std::string filename= "./PCD/" +std::to_string(j) + ".pcd";
+        pcl::io::savePCDFile<pcl::PointXYZI>(filename, *vis_pcd);
+    }
+    
 }
 
 void Calibrator::ProcessPointcloud(const pcl::PointCloud<pcl::PointXYZI>::Ptr pc_origin)

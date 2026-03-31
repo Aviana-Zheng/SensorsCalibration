@@ -16,27 +16,36 @@ const char usage[] = "\t./bin/run_imu_heading method_id <data_dir>\n"
                      "Note: [method_id=1]drives in straight\n"
                      "Note: [method_id=2]free drive";
 
-int main(int argc, char **argv) {
-  if (argc < 3) {
+int main(int argc, char **argv)
+{
+  if (argc < 3)
+  {
     std::cout << usage;
     return 1;
   }
   int method_id = std::stod(argv[1]);
-  if (method_id != 1 && method_id != 2) {
+  if (method_id != 1 && method_id != 2)
+  {
     std::cerr << "invalid imu heading method_id." << std::endl;
     return 1;
   }
   std::string input_csv_dir = argv[2];
   std::string output_dir;
   /* check and create output directory of imu heading calibration */
-  if (input_csv_dir.rfind('/') != input_csv_dir.size() - 1) {
+  if (input_csv_dir.rfind('/') != input_csv_dir.size() - 1)
+  {
     output_dir = input_csv_dir + "/" + "calibration/";
-    input_csv_dir = input_csv_dir + "/" + "novatel-utm.csv";
-  } else {
-    output_dir = input_csv_dir + "calibration/";
-    input_csv_dir = input_csv_dir + "novatel-utm.csv";
+    // input_csv_dir = input_csv_dir + "/" + "novatel-utm.csv";
+    input_csv_dir = input_csv_dir + "/" + "location.txt";
   }
-  if (opendir(output_dir.c_str()) == nullptr) {
+  else
+  {
+    output_dir = input_csv_dir + "calibration/";
+    // input_csv_dir = input_csv_dir + "novatel-utm.csv";
+    input_csv_dir = input_csv_dir + "/" + "location.txt";
+  }
+  if (opendir(output_dir.c_str()) == nullptr)
+  {
     char command[1024];
     sprintf(command, "mkdir -p %s", output_dir.c_str());
     system(command);

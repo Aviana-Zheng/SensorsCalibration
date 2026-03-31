@@ -28,9 +28,7 @@ public:
   ~Calibrator();
 
   // load data
-  void LoadTimeAndPoes(const std::string &filename, const Eigen::Matrix4d &Tl2i,
-                       std::vector<std::string> &lidarTimes,
-                       std::vector<Eigen::Matrix4d> &lidarPoses);
+  void LoadTimeAndPoes(const std::string &filename, const Eigen::Matrix4d &Tl2i);
 
   Eigen::Matrix4d GetDeltaTrans(double R[3], double t[3]);
 
@@ -41,7 +39,7 @@ public:
 
 private:
   int turn_ = 20;
-  int window_ = 10;
+  int window_ = 50;
   std::vector<std::string> lidar_files_;
   std::vector<Eigen::Matrix4d> lidar_poses_;
   // std::vector<pcl::PointCloud<LidarPointXYZIRT>> pcd_seq_;

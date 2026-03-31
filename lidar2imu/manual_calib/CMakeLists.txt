@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 2.8.3)
 project(LidarToImu)
-set(CMAKE_CXX_FLAGS "-std=c++11 -g -Wall")
+set(CMAKE_CXX_FLAGS "-std=c++14 -g -Wall")
 set(CMAKE_CXX_STANDARD 14)
 
 find_package(Pangolin REQUIRED)
 include_directories(${Pangolin_INCLUDE_DIRS})
 link_directories(${Pangolin_LIBRARY_DIRS})
 
+set(PCL_DIR "/usr/lib/x86_64-linux-gnu/cmake/pcl")
 find_package(PCL REQUIRED)
 include_directories(${PCL_INCLUDE_DIRS})
 link_directories(${OpenCV_LIBRARY_DIRS})
@@ -26,6 +27,9 @@ file(GLOB_RECURSE PARSER_PATH src/*.cpp)
 add_library(${PROJECT_NAME} STATIC ${PARSER_PATH})
 target_link_libraries(${PROJECT_NAME} libjsoncpp.a ${OpenCV_LIBS} ${Boost_SYSTEM_LIBRARY})
 
+MESSAGE( STATUS "Pangolin_INCLUDE_DIRS = ${Pangolin_INCLUDE_DIRS}.")
+MESSAGE( STATUS "Pangolin_VERSION = ${Pangolin_VERSION}.")
+
 add_executable(run_lidar2imu src/run_lidar2imu.cpp)
 target_link_libraries(run_lidar2imu ${PROJECT_NAME})
 target_link_libraries(run_lidar2imu ${PCL_LIBRARIES})
@@ -35,3 +39,13 @@ add_executable(pcd_view_stitcher src/pcd_view_stitcher.cpp)
 target_link_libraries(pcd_view_stitcher ${PROJECT_NAME})
 target_link_libraries(pcd_view_stitcher ${PCL_LIBRARIES})
 target_link_libraries(pcd_view_stitcher ${Pangolin_LIBRARIES})
+
+add_executable(pcd_view_stitcher_intensity src/pcd_view_stitcher_intensity.cpp)
+target_link_libraries(pcd_view_stitcher_intensity ${PROJECT_NAME})
+target_link_libraries(pcd_view_stitcher_intensity ${PCL_LIBRARIES})
+target_link_libraries(pcd_view_stitcher_intensity ${Pangolin_LIBRARIES})
+
+add_executable(multiwindow src/multiwindow.cpp)
+target_link_libraries(multiwindow ${PROJECT_NAME})
+target_link_libraries(multiwindow ${PCL_LIBRARIES})
+target_link_libraries(multiwindow ${Pangolin_LIBRARIES})

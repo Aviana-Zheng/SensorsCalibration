@@ -404,7 +404,7 @@ void clear_tree(OCTO_TREE *root) {
 void cut_voxel(std::unordered_map<VOXEL_LOC, OCTO_TREE *> &feat_map,
                pcl::PointCloud<pcl::PointXYZI>::Ptr pl_feat, Eigen::Matrix4d T,
                int feattype, int fnum, int capacity) {
-  double voxel_size[2] = {1, 1}; // {surf, corn}
+  double voxel_size[2] = {2, 2}; // {surf, corn}
   uint plsize = pl_feat->size();
   for (uint i = 0; i < plsize; i++) {
     // Transform point to world coordinate

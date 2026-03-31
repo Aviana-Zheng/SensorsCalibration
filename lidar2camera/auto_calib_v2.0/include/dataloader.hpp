@@ -30,6 +30,7 @@ class DataLoader {
             }
             sort(mask_files.begin(), mask_files.end());
             
+            cv::Mat mask_low_res;
             cv::Mat mask;
             int N = mask_files.size();
             if (N > 255){
@@ -40,6 +41,8 @@ class DataLoader {
             {
                 std::string file = mask_files[n];
                 mask = cv::imread(mask_dir + '/' + file, cv::IMREAD_GRAYSCALE);
+                // mask_low_res = cv::imread(mask_dir + '/' + file, cv::IMREAD_GRAYSCALE);
+                // cv::resize(mask_low_res, mask, cv::Size(3840, 2160), cv::INTER_NEAREST);
                 assert(mask.size() == masks.size());
                 if(intrinsic.cols() == 3)
                 {

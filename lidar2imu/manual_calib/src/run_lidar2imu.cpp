@@ -170,7 +170,9 @@ bool ManualCalibration(int key_input) {
   bool real_hit = false;
   for (int32_t i = 0; i < 12; i++) {
     if (key_input == table[i]) {
-      calibration_matrix_ = calibration_matrix_ * modification_list_[i];
+      // calibration_matrix_ = calibration_matrix_ * modification_list_[i];
+      calibration_matrix_.block<3, 3>(0, 0) = calibration_matrix_.block<3, 3>(0, 0) * modification_list_[i].block<3, 3>(0, 0);
+      calibration_matrix_.block<3, 1>(0, 3) = calibration_matrix_.block<3, 1>(0, 3) + modification_list_[i].block<3, 1>(0, 3);
       real_hit = true;
     }
   }
@@ -231,6 +233,7 @@ void LoadOdometerData(const std::string odometer_file,
     ss >> Ti(0, 0) >> Ti(0, 1) >> Ti(0, 2) >> Ti(0, 3) >> Ti(1, 0) >>
         Ti(1, 1) >> Ti(1, 2) >> Ti(1, 3) >> Ti(2, 0) >> Ti(2, 1) >> Ti(2, 2) >>
         Ti(2, 3);
+    Ti(2, 3) = 0.0;
     lidar_poses.emplace_back(Ti);
   }
   file.close();
@@ -275,9 +278,24 @@ void LoadLidarPCDs(const std::string &pcds_dir,
       new pcl::PointCloud<pcl::PointXYZI>);
 
   Eigen::Matrix4d first_pose = lidar_poses_ori[0];
+  Eigen::Matrix3d last_pose = lidar_poses_ori[0].block<3, 3>(0, 0);
+  Eigen::Matrix3d cur_pose = lidar_poses_ori[0].block<3, 3>(0, 0);
   for (size_t i = 0; i < timestamp.size(); ++i) {
     if (i % 20 != 0)
       continue;
+    // cur_pose = lidar_poses_ori[i].block<3, 3>(0, 0);
+    // Eigen::AngleAxisd ang(last_pose.inverse().eval() * cur_pose);
+    // double rotang = ang.angle() * 180 / M_PI;
+    // last_pose = cur_pose;
+    // std::cout << "rotang: " << rotang << std::endl;
+    // if(rotang < 0.2) {
+    //   if (i % 10 != 0)
+    //     continue;
+    // } else {
+    //   if (i % 2 != 0)
+    //     continue;
+    // }
+
     std::string lidar_file_name = pcds_dir + "/" + timestamp[i] + ".pcd";
     if (is_exists(lidar_file_name)) {
       if (pcl::io::loadPCDFile(lidar_file_name, *cloud) < 0) {
@@ -287,17 +305,18 @@ void LoadLidarPCDs(const std::string &pcds_dir,
     } else
       continue;
 
-    PointCloudDownSampling(cloud, 0.5, filter_cloud);
+    PointCloudDownSampling(cloud, 0.3, filter_cloud);
     PointCloudBbox roi;
-    roi.max_x = 20;
-    roi.min_x = -20;
-    roi.max_y = 20;
-    roi.min_y = -20;
-    roi.max_z = 5;
-    roi.min_z = -5;
+    roi.max_x = 40;
+    roi.min_x = -40;
+    roi.max_y = 40;
+    roi.min_y = -40;
+    roi.max_z = 10;
+    roi.min_z = -10;
     PointCloudFilterByROI(filter_cloud, roi, filter_cloud_roi);
     pcds.push_back(*filter_cloud_roi);
-    lidar_poses.push_back(first_pose.inverse().eval() * lidar_poses_ori[i]);
+    // lidar_poses.push_back(first_pose.inverse().eval() * lidar_poses_ori[i]);
+    lidar_poses.push_back(lidar_poses_ori[i]);
 
     printf("\rload: %lu/%lu, %s", i, timestamp.size() - 1,
            lidar_file_name.c_str());
@@ -523,7 +542,9 @@ int main(int argc, char **argv) {
     }
     for (int i = 0; i < 12; i++) {
       if (pangolin::Pushed(mat_calib_box[i])) {
-        calibration_matrix_ = calibration_matrix_ * modification_list_[i];
+        // calibration_matrix_ = calibration_matrix_ * modification_list_[i];
+        calibration_matrix_.block<3, 3>(0, 0) = calibration_matrix_.block<3, 3>(0, 0) * modification_list_[i].block<3, 3>(0, 0);
+        calibration_matrix_.block<3, 1>(0, 3) = calibration_matrix_.block<3, 1>(0, 3) + modification_list_[i].block<3, 1>(0, 3);
         // ProcessSourceFrame(source_cloud, calibration_matrix_, display_mode_);
         points_size = ProcessLidarFrame(pcds, lidar_poses, calibration_matrix_,
                                         display_mode_);

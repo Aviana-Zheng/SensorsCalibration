@@ -184,12 +184,32 @@ void Optimizer::SaveProjectResult(
   Eigen::Vector3d eulerAngle =
       TransformUtil::Rotation2Eul(rotation_matrix); //.eulerAngles(2, 1, 0);
 
-  std::cout << rotation_matrix << std::endl;
+  Eigen::AngleAxisd ang(rotation_matrix);
+  
+  // std::cout << "AngleAxisd: " << ang(0) << " " << ang(1) << " "
+  //           << ang(2) << std::endl;
+
+  std::cout << std::endl;
   std::cout << "refine extrinsic: " << std::endl;
-  std::cout << "rotation: " << eulerAngle(0) << " " << eulerAngle(1) << " "
-            << eulerAngle(2) << std::endl;
-  std::cout << "translation: " << translation(0) << " " << translation(1) << " "
-            << translation(2) << std::endl;
+
+  std::cout << "rotation matrix: " << std::fixed << std::setprecision(6) << std::endl
+            << curr_optim_extrinsic_(0, 0) << " " << curr_optim_extrinsic_(0, 1) << " " << curr_optim_extrinsic_(0, 2) << " " << curr_optim_extrinsic_(0, 3) << std::endl
+            << curr_optim_extrinsic_(1, 0) << " " << curr_optim_extrinsic_(1, 1) << " " << curr_optim_extrinsic_(1, 2) << " " << curr_optim_extrinsic_(1, 3) << std::endl
+            << curr_optim_extrinsic_(2, 0) << " " << curr_optim_extrinsic_(2, 1) << " " << curr_optim_extrinsic_(2, 2) << " " << curr_optim_extrinsic_(2, 3) << std::endl
+            << curr_optim_extrinsic_(3, 0) << " " << curr_optim_extrinsic_(3, 1) << " " << curr_optim_extrinsic_(3, 2) << " " << curr_optim_extrinsic_(3, 3) << std::endl
+            << std::endl; 
+  Eigen::Quaterniond rotation_q(rotation_matrix);
+  std::cout << "rotation quaterniond (xyzw): " << std::fixed << std::setprecision(6) << std::endl
+            << rotation_q.x() << " " << rotation_q.y() << " " << rotation_q.z() << " " << rotation_q.w() << std::endl
+            << std::endl; 
+            std::cout << "translation (xyz): " << std::fixed << std::setprecision(6) << std::endl
+            << curr_optim_extrinsic_(0, 3) << " " << curr_optim_extrinsic_(1, 3) << " " << curr_optim_extrinsic_(2, 3) << std::endl
+            << std::endl; 
+
+  // std::cout << "rotation: " << eulerAngle(0) << " " << eulerAngle(1) << " "
+  //           << eulerAngle(2) << std::endl;
+  // std::cout << "translation: " << translation(0) << " " << translation(1) << " "
+  //           << translation(2) << std::endl;
   cv::Mat image = distance_img->clone();
   for (const auto &src_pt : register_cloud->points) {
     if (!std::isfinite(src_pt.x) || !std::isfinite(src_pt.y) ||

@@ -465,7 +465,12 @@ Mat Optimizer::project_on_ground(Mat img, Eigen::Matrix4d T_CG,
   Mat P_G = Mat::ones(4, rows * cols, CV_64FC1);
   P_G(Rect(0, 0, rows * cols, 3)) = eigen2mat(K_G.inverse()) * p_G * height;
   if (camera_model == 0)
-    P_G(Rect(0, 2, rows * cols, 1)) = cv::Mat::zeros(rows * cols, 1, CV_64FC1);
+    P_G(Rect(0, 2, rows * cols, 1)) = cv::Mat::zeros(rows * cols, 1, CV_64FC1); 
+  //************************************
+  // cv::Mat test_mat = P_G(Rect(0, 2, rows * cols, 1));
+  // std::cout << "rect size: " << test_mat.size() << std::endl;
+  // std::cout << "zeros size: " << cv::Mat::zeros(rows * cols, 1, CV_64FC1).size() << std::endl;
+  //************************************
   Mat P_GC = Mat::zeros(4, rows * cols, CV_64FC1);
   Mat T_CG_ =
       (Mat_<double>(4, 4) << T_CG(0, 0), T_CG(0, 1), T_CG(0, 2), T_CG(0, 3),
@@ -494,8 +499,11 @@ Mat Optimizer::project_on_ground(Mat img, Eigen::Matrix4d T_CG,
     distortPoints(P_GC1, p_GC, K_C); // pinhole
   }
 
-  p_GC.reshape(rows, cols);
+  // p_GC.reshape(rows, cols);
+  // std::cout << "p_GC size1: " << p_GC.size() << std::endl;
   Mat p_GC_table = p_GC.reshape(0, rows);
+  // std::cout << "p_GC size2: " << p_GC.size() << std::endl;
+  // std::cout << "p_GC_table size1: " << p_GC_table.size() << std::endl;
   Mat p_GC_table_32F;
   p_GC_table.convertTo(p_GC_table_32F, CV_32FC2);
 

@@ -60,6 +60,7 @@ void Registrator::LoadOdometerData(const std::string odometer_file,
     ss >> Ti(0, 0) >> Ti(0, 1) >> Ti(0, 2) >> Ti(0, 3) >> Ti(1, 0) >>
         Ti(1, 1) >> Ti(1, 2) >> Ti(1, 3) >> Ti(2, 0) >> Ti(2, 1) >> Ti(2, 2) >>
         Ti(2, 3);
+    // Ti(2, 3) = 0.0;
     Ti *= initial_extrinsic;
     lidar_poses_.emplace_back(Ti);
   }
@@ -232,7 +233,7 @@ bool Registrator::RegistrationByVoxelOccupancy(Eigen::Matrix4d &transform) {
   // calib result
   Eigen::Matrix4d deltaT = TransformUtil::GetDeltaT(bestVal);
   transform = lidar2imu_initial_ * deltaT;
-  transform = transform.inverse().eval();
+  // transform = transform.inverse().eval();
 
   return true;
 }
@@ -289,7 +290,7 @@ bool Registrator::RegistrationByGroundPlane(Eigen::Matrix4d &transform) {
   // calib result
   Eigen::Matrix4d deltaT = TransformUtil::GetDeltaT(bestVal);
   transform = lidar2imu_initial_ * deltaT;
-  transform = transform.inverse().eval();
+  // transform = transform.inverse().eval();
   return true;
 }
 

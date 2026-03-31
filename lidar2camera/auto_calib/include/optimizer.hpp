@@ -6,7 +6,8 @@
 #ifndef OPTIMIZER_HPP_
 #define OPTIMIZER_HPP_
 
-#include <Eigen/Dense>
+#include <eigen3/Eigen/Dense>
+#include <eigen3/Eigen/Geometry>
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/opencv.hpp>

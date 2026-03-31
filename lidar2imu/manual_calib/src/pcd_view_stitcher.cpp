@@ -10,6 +10,7 @@
 #include <pangolin/pangolin.h>
 #include <iostream>
 #include <boost/filesystem.hpp>
+#include "extrinsic_param.hpp"
 
 using namespace std;
 
@@ -23,10 +24,11 @@ std::vector<unsigned int> sizeBuffers;
 
 bool ReadLidarPoses(const std::string &lidar_pose_file,
                     VecMatrixs4d *poses,
-                    std::vector<std::string> *pcd_file_names);
+                    std::vector<std::string> *pcd_file_names,
+                    const Eigen::Matrix4d &TIL);
 
 void ProcessSingleFrame(const std::string &pcdName,
-                        const Eigen::Matrix4d &lidarPose);
+                        const Eigen::Matrix4d &lidarPose, pcl::PointCloud<pcl::PointXYZI>::Ptr cloudMap, int& point_num);
 
 #ifdef APPLY_COLOR_TO_LIDAR_INTENSITY
 struct RGB {
@@ -39,13 +41,25 @@ RGB GreyToColorMix(int val);
 
 int main(int argc, char **argv) {
     size_t beginIndex = 0;
-    if (argc < 3 ) {
-        cout << "Usage: ./pcd_view_stitcher pcd_folder lidar_pose_file "
+    if (argc < 4 ) {
+        cout << "Usage: ./pcd_view_stitcher pcd_folder lidar_pose_file extrinsic_json"
                 "\nexample:\n\t"
-                "./bin/pcd_view_stitcher data/top_center_lidar data/top_center_lidar-pose.txt"
+                "./bin/pcd_view_stitcher data/top_center_lidar data/top_center_lidar-pose.txt data/gnss-to-top_center_lidar-extrinsic.json"
              << endl;
         return 0;
     }
+
+    string extrinsic_json = argv[3];
+    Eigen::Matrix4d json_param;
+    LoadExtrinsic(extrinsic_json, json_param);
+    std::cout << json_param << std::endl;
+    Eigen::Quaterniond json_param_q(json_param.block<3, 3>(0, 0));
+    std::cout << "ql2i w x y z " << std::endl;
+    std::cout << json_param_q.w() << ", " << json_param_q.x() << ", " 
+                                << json_param_q.y() << ", " << json_param_q.z() << " " << std::endl;
+    std::cout << "tl2i x y z " <<std::endl;
+    std::cout << json_param(0, 3) << ", " << json_param(1, 3) << ", " 
+                                << json_param(2, 3) << " " << std::endl;
 
     // argument parse
     std::string pcd_dir(argv[1]);
@@ -56,7 +70,7 @@ int main(int argc, char **argv) {
 
     VecMatrixs4d poses;
     std::vector<std::string> pcd_file_names;
-    if (!ReadLidarPoses(lidar_pose_file, &poses, &pcd_file_names)) {
+    if (!ReadLidarPoses(lidar_pose_file, &poses, &pcd_file_names, json_param)) {
         std::cerr << "load lidar poses failed." << std::endl;
         return -1;
     }
@@ -64,10 +78,10 @@ int main(int argc, char **argv) {
               << " pcd files with poses\n";
 
     // convert to local frame to support global pose
-    auto T0 = poses[beginIndex].inverse().eval();
-    for (size_t i = beginIndex; i < poses.size(); ++i) {
-        poses[i] = T0 * poses[i];
-    }
+    // auto T0 = poses[beginIndex].inverse().eval();
+    // for (size_t i = beginIndex; i < poses.size(); ++i) {
+    //     poses[i] = T0 * poses[i];
+    // }
 
     vertexBuffers.reserve(pcd_file_names.size());
     colorBuffers.reserve(pcd_file_names.size());
@@ -105,6 +119,9 @@ int main(int argc, char **argv) {
 
     pangolin::Var<int> currIndex("cp.Index", pcd_file_names.size());
     pangolin::Var<int> gpuMem("cp.Memory Free", 0);
+
+    pcl::PointCloud<pcl::PointXYZI>::Ptr cloudMap(new pcl::PointCloud<pcl::PointXYZI>);
+    int point_num = 0;
 
     while (!pangolin::ShouldQuit()) {
         // register key
@@ -151,7 +168,7 @@ int main(int argc, char **argv) {
             menuNext = false;
         }
         if (lastFrm < curFrm) {
-            ProcessSingleFrame(pcd_dir + pcd_file_names[curFrm], poses[curFrm]);
+            ProcessSingleFrame(pcd_dir + pcd_file_names[curFrm], poses[curFrm], cloudMap, point_num);
             lastFrm = curFrm;
         }
 
@@ -159,6 +176,7 @@ int main(int argc, char **argv) {
         glDisable(GL_LIGHTING);
         glPointSize(2);
         for (size_t i = 0; i < vertexBuffers.size(); i++) {
+        // for (size_t i = vertexBuffers.size() - 1; i < vertexBuffers.size(); i++) {
             pangolin::GlBuffer *colorBufferCurr = colorBuffers[i];
             pangolin::GlBuffer *vertexBufferCurr = vertexBuffers[i];
 
@@ -182,6 +200,7 @@ int main(int argc, char **argv) {
         }
         // draw cameras
         for (int i = 1; i < curFrm; i++) {
+        // for (int i = curFrm - 1; i < curFrm; i++) {
             glLineWidth(3.0);
             glColor3f(1.0f, 0.4f, 0.7f);
             glBegin(GL_LINES);
@@ -201,12 +220,19 @@ int main(int argc, char **argv) {
         glFinish();
     }
 
+    cloudMap->height = 1;
+    cloudMap->is_dense = false;
+    cloudMap->width = point_num;
+    pcl::io::savePCDFileASCII("./map.pcd", *cloudMap);
+    usleep(2000000);
+
     return 0;
 }
 
 bool ReadLidarPoses(const std::string &lidar_pose_file,
                     VecMatrixs4d *poses,
-                    std::vector<std::string> *pcd_file_names) {
+                    std::vector<std::string> *pcd_file_names,
+                    const Eigen::Matrix4d &TIL) {
     std::ifstream fin(lidar_pose_file);
     if (!fin) {
         std::cerr << "bad lidar pose file!!!";
@@ -216,6 +242,8 @@ bool ReadLidarPoses(const std::string &lidar_pose_file,
     std::string ptline;
     std::string timestamp;
     Eigen::Matrix4d mat44 = Eigen::Matrix4d::Identity();
+    // Eigen::Vector3d origin_reset = Eigen::Vector3d::Zero();
+    // bool origin_reset_finish = false;
     while (getline(fin, line)) {
         timestamp = line.substr(0, line.find_first_of(" "));
         pcd_file_names->emplace_back(timestamp + ".pcd");
@@ -227,6 +255,15 @@ bool ReadLidarPoses(const std::string &lidar_pose_file,
                 ss >> mat44(i, j);
             }
         }
+        // mat44(2, 3) = 0.0;
+        // if(!origin_reset_finish) {
+        //     origin_reset_finish = true;
+        //     origin_reset = mat44.block<3, 1>(0, 3);
+        //     std::cout << "reset origin: " << origin_reset(0) << " " << origin_reset(1) << " " << origin_reset(2) << std::endl;
+        // }
+        // mat44.block<3, 1>(0, 3) = mat44.block<3, 1>(0, 3) - origin_reset;
+
+        mat44 *= TIL;
         poses->emplace_back(mat44);
     }
 
@@ -238,12 +275,12 @@ bool ReadLidarPoses(const std::string &lidar_pose_file,
 }
 
 void ProcessSingleFrame(const std::string &pcdName,
-                        const Eigen::Matrix4d &lidarPose) {
+                        const Eigen::Matrix4d &lidarPose, pcl::PointCloud<pcl::PointXYZI>::Ptr cloudMap, int& point_num) {
     pcl::PointCloud<pcl::PointXYZI>::Ptr cloudLidar(
         new pcl::PointCloud<pcl::PointXYZI>);
     if (pcl::io::loadPCDFile(pcdName, *cloudLidar) != 0) {
         return;
-    }
+    } 
 
     int pointsNum = cloudLidar->points.size();
 
@@ -257,12 +294,20 @@ void ProcessSingleFrame(const std::string &pcdName,
     unsigned char *colorUpdate = new unsigned char[pointsNum * 3];
     for (int ipt = 0; ipt < pointsNum; ipt++) {
         Eigen::Vector4d pointPos(cloudLidar->points[ipt].x,
-                                 cloudLidar->points[ipt].y,
-                                 cloudLidar->points[ipt].z, 1.0);
+                                cloudLidar->points[ipt].y,
+                                cloudLidar->points[ipt].z, 1.0);
         Eigen::Vector4d pointPosWorld = lidarPose * pointPos;
         dataUpdate[ipt * 3 + 0] = pointPosWorld.x();
         dataUpdate[ipt * 3 + 1] = pointPosWorld.y();
         dataUpdate[ipt * 3 + 2] = pointPosWorld.z();
+
+        pcl::PointXYZI temp_point;
+        temp_point.x = pointPosWorld.x();
+        temp_point.y = pointPosWorld.y();
+        temp_point.z = pointPosWorld.z();
+        temp_point.intensity = cloudLidar->points[ipt].intensity;
+        cloudMap->points.push_back(temp_point);
+        ++point_num;
 
 #ifdef APPLY_COLOR_TO_LIDAR_INTENSITY
         RGB colorFake = GreyToColorMix(cloudLidar->points[ipt].intensity);
@@ -271,7 +316,7 @@ void ProcessSingleFrame(const std::string &pcdName,
         colorUpdate[ipt * 3 + 2] = static_cast<unsigned char>(colorFake.b);
 #else
         for (int k = 0; k < 3; k++) {
-            colorUpdate[ipt * 3 + k] =
+        colorUpdate[ipt * 3 + k] =
                 static_cast<unsigned char>(cloudLidar->points[ipt].intensity);
         }
 #endif

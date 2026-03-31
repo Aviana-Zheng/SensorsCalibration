@@ -1,0 +1,43 @@
+{
+    "left_lidar-to-top_center_lidar-extrinsic": {
+        "param_type": "extrinsic",
+        "sensor_name": "p64",
+        "target_sensor_name": "qt",
+        "device_type": "relational",
+        "param": {
+            "sensor_calib": {
+                "data": [
+                    [
+                        -0.507328,
+                        0.861044,
+                        -0.0349438,
+                        -0.0998478
+                    ],
+                    [
+                        0.860634,
+                        0.508318,
+                        0.0303665,
+                        -0.0218627
+                    ],
+                    [
+                        0.0439095,
+                        -0.014668,
+                        -0.998928,
+                        1.86148
+                    ],
+                    [
+                        0,
+                        0,
+                        0,
+                        1
+                    ]
+                ],
+                "continuous": true,
+                "rows": 4,
+                "type": 6,
+                "cols": 4
+            },
+            "time_lag": 0
+        }
+    }
+}

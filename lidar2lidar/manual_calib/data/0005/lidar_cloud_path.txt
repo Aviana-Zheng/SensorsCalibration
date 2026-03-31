@@ -1,0 +1,4 @@
+device_id: 0
+path: data/0005/map_no_ceiling.pcd
+device_id: 1
+path: data/0005/scan_no_ceiling.pcd

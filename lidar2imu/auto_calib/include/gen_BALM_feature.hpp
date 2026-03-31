@@ -23,10 +23,10 @@
 
 #include "common/Lidar_parser_base.h"
 
-#define LIDAR_LASER_NUM 64
+#define LIDAR_LASER_NUM 32 // M1:5  hs40P:40 else:32 rs128 128
 #define MAX_POINT_CLOUD_NUM 400000
 #define SCAN_LINE_CUT 30
-#define INTENSITY_THRESHOLD 35
+#define INTENSITY_THRESHOLD 1
 
 float cloudCurvature[MAX_POINT_CLOUD_NUM];
 int cloudSortInd[MAX_POINT_CLOUD_NUM];
@@ -298,6 +298,7 @@ bool genPcdFeature(pcl::PointCloud<LidarPointXYZIRT>::Ptr laserCloud,
   // cornerPointsLessSharp.points.size() << std::endl;
 
   // pcl::PCDWriter writer;
+  // writer.write("orin.pcd", *laserCloud);
   // writer.write("surfPointsFlat.pcd", surfPointsFlat);
   // writer.write("cornerPointsSharp.pcd", cornerPointsSharp);
   // writer.write("cornerPointsLessSharp.pcd", cornerPointsLessSharp);

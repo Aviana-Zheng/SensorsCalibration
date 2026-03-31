@@ -30,7 +30,12 @@ run command:
 ```shell
 # run imu heading calibration
 ./bin/run_imu_heading method_id <data_dir>
+# For example
+./bin/run_imu_heading 1 ./data
 ```
 - **Imu heading calibration:** The imu heading angle is obtained by the registration calculation of GPS trajectory and imu data.
 
-- **Imu heading evaluation:** Speed projection verification of imu through the calibrated heading angle of imu.
+- ~~**Imu heading evaluation:** Speed projection verification of imu through the calibrated heading angle of imu.~~
+
+## TODO List:
+- [ ] support speed projection verification of imu for our location msg

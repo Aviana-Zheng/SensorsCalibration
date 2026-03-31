@@ -37,16 +37,48 @@ int main(int argc, char **argv) {
 
   LoadIntrinsic(intrinsic_json_path, intrinsic, distortion);
   LoadExtrinsic(extrinsic_json_path, extrinsic);
+  std::cout << "original extrinsic: " << std::endl << "rotation matrix: " << std::fixed << std::setprecision(9) << std::endl
+            << extrinsic(0, 0) << " " << extrinsic(0, 1) << " " << extrinsic(0, 2) << " " << extrinsic(0, 3) << std::endl
+            << extrinsic(1, 0) << " " << extrinsic(1, 1) << " " << extrinsic(1, 2) << " " << extrinsic(1, 3) << std::endl
+            << extrinsic(2, 0) << " " << extrinsic(2, 1) << " " << extrinsic(2, 2) << " " << extrinsic(2, 3) << std::endl
+            << extrinsic(3, 0) << " " << extrinsic(3, 1) << " " << extrinsic(3, 2) << " " << extrinsic(3, 3) << std::endl
+            << std::endl; 
 
   LidarFeature lidar_feature(pcd_path, intrinsic, extrinsic);
   pcl::PointCloud<pcl::PointXYZI>::Ptr register_cloud(
       new pcl::PointCloud<pcl::PointXYZI>);
+  // std::cout << "intrinsic before undistortion: " << std::fixed << std::setprecision(6) << std::endl
+  //           << intrinsic(0, 0) << " " << intrinsic(0, 1) << " " << intrinsic(0, 2) << std::endl
+  //           << intrinsic(1, 0) << " " << intrinsic(1, 1) << " " << intrinsic(1, 2) << std::endl
+  //           << intrinsic(2, 0) << " " << intrinsic(2, 1) << " " << intrinsic(2, 2) << std::endl
+  //           << std::endl;
   cv::Mat distance_img =
       CameraFeature::undistortion(image_path, intrinsic, distortion);
+
+  // std::cout << "intrinsic after undistortion: " << std::fixed << std::setprecision(6) << std::endl
+  //           << intrinsic(0, 0) << " " << intrinsic(0, 1) << " " << intrinsic(0, 2) << std::endl
+  //           << intrinsic(1, 0) << " " << intrinsic(1, 1) << " " << intrinsic(1, 2) << std::endl
+  //           << intrinsic(2, 0) << " " << intrinsic(2, 1) << " " << intrinsic(2, 2) << std::endl
+  //           << std::endl;
   lidar_feature.extract_feature(&distance_img, register_cloud);
+
+  register_cloud->height = 1;
+  register_cloud->width = register_cloud->points.size();
+  pcl::io::savePCDFileBinary("register_cloud.pcd", *register_cloud);
+
+  pcl::PointCloud<pcl::PointXYZI>::Ptr register_cloud_hand(
+      new pcl::PointCloud<pcl::PointXYZI>);
+  std::cout << "data/carefree17/register_cloud.pcd" << std::endl;
+  if (pcl::io::loadPCDFile<pcl::PointXYZI>("data/carefree17/register_cloud.pcd", *register_cloud_hand) ==
+      -1) //* load the file
+  {
+    PCL_ERROR("Couldn't read file test_pcd.pcd \n");
+    return 0;
+  }
 
   // optimizing
   Optimizer optimizer(&intrinsic, &extrinsic);
-  optimizer.Calibrate(&distance_img, register_cloud);
+  // optimizer.Calibrate(&distance_img, register_cloud);
+  optimizer.Calibrate(&distance_img, register_cloud_hand);
   return 0;
 }

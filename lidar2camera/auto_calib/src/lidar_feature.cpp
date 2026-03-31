@@ -45,28 +45,35 @@ void LidarFeature::extract_feature(
   pcl::PointCloud<pcl::PointXYZI>::Ptr trans_cloud_lane(
       new pcl::PointCloud<pcl::PointXYZI>);
   int cloud_size = 0;
+  int ori_cloud_size = 0;
   if (pcl::io::loadPCDFile<pcl::PointXYZI>(pcd_path_, *cloud) ==
       -1) //* load the file
   {
     PCL_ERROR("Couldn't read file test_pcd.pcd \n");
     return;
   }
+  std::vector<int> mapping;
+  pcl::removeNaNFromPointCloud(*cloud, *cloud, mapping);
   original_pcd_ = *cloud;
   // pre-filtering by extrinsic
   for (const auto &point : *cloud) {
     Eigen::Vector4d vec;
     vec << point.x, point.y, point.z, 1;
+    // std::cout << std::fixed << std::setprecision(3) << "lidar: " << point.x << " " << point.y << " " << point.z << std::endl;
 
     Eigen::Vector4d cam_point = extrinsic_ * vec;
     Eigen::Vector3d cam_vec;
     cam_vec << cam_point(0), cam_point(1), cam_point(2);
+    // std::cout << std::fixed << std::setprecision(3) << "cam: " << cam_vec(0) << " " << cam_vec(1) << " " << cam_vec(2) << std::endl;
     Eigen::Vector3d vec_2d = intrinsic_ * cam_vec;
+    // std::cout << std::fixed << std::setprecision(3) << vec_2d(0) << " " << vec_2d(1) << " " << vec_2d(2) << std::endl;
 
     if (vec_2d(2) > 0) {
       int x = (int)cvRound(vec_2d(0) / vec_2d(2));
       int y = (int)cvRound(vec_2d(1) / vec_2d(2));
       if (x >= 0 && x < distance_images->cols && y >= 0 &&
           y < distance_images->rows) {
+        ori_cloud_size++;
         if (vec(0) > x_min_threshold_ && vec(0) < x_max_threshold_ &&
             vec(1) > y_min_threshold_ && vec(1) < y_max_threshold_) {
           pcl::PointXYZI pc;
@@ -83,6 +90,10 @@ void LidarFeature::extract_feature(
   }
   cloud_filtered->height = 1;
   cloud_filtered->width = cloud_size;
+  std::cout << "ori cloud size: " << ori_cloud_size << std::endl;
+  std::cout << "cloud size: " << cloud_size << std::endl;
+  std::string path_intensity = "filtered.pcd";
+  pcl::io::savePCDFileBinary(path_intensity, *cloud_filtered);
 
   // extract lane, car, pole,
   extract_objects(cloud_filtered, cloud_pole, cloud_lane, cloud_car,
@@ -134,11 +145,15 @@ void LidarFeature::extract_objects(
   // get lane
   for (unsigned long i = 0; i < cloud_p->size(); i++) {
     if (cloud_p->points[i].intensity >= intensity_threshold &&
-        cloud_p->points[i].y > -10 && cloud_p->points[i].y < 10) {
+        cloud_p->points[i].y > -40 && cloud_p->points[i].y < -15 &&
+        cloud_p->points[i].x > -40 && cloud_p->points[i].x < -15) {
       cloud_lane->push_back(cloud_p->points[i]);
       cloud_lane_mark->push_back(cloud_p->points[i]);
     }
   }
+  cloud_lane->height = 1;
+  cloud_lane->width = cloud_lane->points.size();
+  pcl::io::savePCDFileBinary("cloud_lane.pcd", *cloud_lane);
   // tans
   float plane[4];
   plane[0] = coefficients->values[0];
@@ -179,8 +194,8 @@ void LidarFeature::extract_objects(
   left_rot_tmp(2, 3) = left_offset_z;
 
   // get pole
-  double delta_x = 0.7;
-  double delta_y = 0.7;
+  double delta_x = 0.5;
+  double delta_y = 0.5;
   struct PointGrid {
     PointGrid() = default;
     float max = -100;
@@ -193,6 +208,10 @@ void LidarFeature::extract_objects(
        i++) {
     pointGrid.emplace_back((y_max_threshold_ - y_min_threshold_) / delta_y + 1);
   }
+
+  cloud_f->height = 1;
+  cloud_f->width = cloud_f->points.size();
+  pcl::io::savePCDFileBinary("cloud_f.pcd", *cloud_f);
 
   for (auto &point : *cloud_f) {
     if (point.x >= x_min_threshold_ && point.x < x_max_threshold_ &&
@@ -209,7 +228,7 @@ void LidarFeature::extract_objects(
   }
 
   double elevation_min = -2;
-  double elevation_max = 4;
+  double elevation_max = 1;
 
   for (unsigned long i = 0; i < pointGrid.size(); i++) {
     for (unsigned long j = 0; j < pointGrid[0].size(); j++) {
@@ -222,6 +241,9 @@ void LidarFeature::extract_objects(
       }
     }
   }
+  cloud_pole->height = 1;
+  cloud_pole->width = cloud_pole->points.size();
+  pcl::io::savePCDFileBinary("cloud_pole.pcd", *cloud_pole);
 }
 
 void LidarFeature::plane_model(
